@@ -76,6 +76,8 @@ nsis:
   createStartMenuShortcut: true
   runAfterFinish: true
   deleteAppDataOnUninstall: false
+  # Le clic droit « Envoyer à HenergyqueAI » (clés de registre de l'utilisateur).
+  include: build/installer.nsh
 
 mac:
   category: public.app-category.productivity

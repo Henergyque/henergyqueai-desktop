@@ -6,6 +6,8 @@
 const {
   app,
   BrowserWindow,
+  desktopCapturer,
+  dialog,
   Menu,
   Notification,
   Tray,
@@ -24,6 +26,8 @@ const fs = require("node:fs");
 const { createApiRelay } = require("./proxy");
 const { createStaticHandler } = require("./static");
 const { createUiUpdates } = require("./ui-updates");
+const { pathsFrom, readFiles } = require("./send-to");
+const { createWindowsInput } = require("./input-windows");
 
 const SCHEME = "app";
 const APP_ORIGIN = `${SCHEME}://henergyqueai`;
@@ -94,7 +98,10 @@ let quitting = false;
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on("second-instance", () => showMain());
+  // A second launch: from the Explorer's right click, with files to send.
+  app.on("second-instance", (event, argv) => {
+    if (!sendFiles(pathsFrom(argv))) showMain();
+  });
   app.whenReady().then(start);
 }
 
@@ -157,6 +164,8 @@ async function start() {
   registerIpc();
   Menu.setApplicationMenu(buildMenu());
   createMainWindow();
+  // Launched by the Explorer's right click: the files wait for the window.
+  sendFiles(pathsFrom(process.argv));
   createTray();
   globalShortcut.register(QUICK_SHORTCUT, toggleQuick);
   checkForUpdates();
@@ -184,8 +193,10 @@ function secureSession(ses) {
   const allowed = new Set(["media", "clipboard-sanitized-write", "fullscreen"]);
   ses.setPermissionRequestHandler((contents, permission, callback, details) => {
     if (!fromApp(details.requestingUrl) || !allowed.has(permission)) return callback(false);
-    // Le micro, oui ; la caméra, non.
-    if (permission === "media") return callback((details.mediaTypes || []).every((type) => type === "audio"));
+    // Le micro pour la dictée et la caméra pour scanner un document, à la
+    // demande de l'utilisateur ; jamais la capture d'écran par cette voie.
+    if (permission === "media")
+      return callback((details.mediaTypes || []).every((type) => type === "audio" || type === "video"));
     callback(true);
   });
   ses.setPermissionCheckHandler((contents, permission, origin) => fromApp(origin) && allowed.has(permission));
@@ -257,6 +268,8 @@ function createMainWindow() {
       sandbox: true,
       nodeIntegration: false,
       spellcheck: true,
+      // The computer control loop keeps running while the window is reduced.
+      backgroundThrottling: false,
       additionalArguments: [`--henergyque-version=${app.getVersion()}`],
     },
   });
@@ -334,6 +347,14 @@ function showMain() {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+}
+
+// Files sent from the Explorer go to the open conversation.
+function sendFiles(paths) {
+  if (!paths.length) return false;
+  const { files, refused } = readFiles(paths);
+  sendToMain("desktop:files", { files, refused });
+  return true;
 }
 
 function sendToMain(channel, payload) {
@@ -512,7 +533,139 @@ function trusted(event) {
   return fromApp(event.senderFrame?.url);
 }
 
+// ---------------------------------------------------- contrôle de l'ordinateur
+// The primary screen, captured at its real resolution, then reduced for the
+// model; the actions come back in the reduced size and are scaled up here.
+const CAPTURE_WIDTH = 1280;
+let captureScale = 1;
+let windowsInput = null;
+let controlWindow = null;
+
+async function captureScreen() {
+  const display = screen.getPrimaryDisplay();
+  const physical = { width: Math.round(display.size.width * display.scaleFactor), height: Math.round(display.size.height * display.scaleFactor) };
+  const [source] = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: physical });
+  if (!source) throw new Error("Aucun écran à capturer.");
+  let image = source.thumbnail;
+  const { width } = image.getSize();
+  if (width > CAPTURE_WIDTH) image = image.resize({ width: CAPTURE_WIDTH, quality: "good" });
+  const size = image.getSize();
+  captureScale = physical.width / size.width;
+  return { dataUrl: `data:image/jpeg;base64,${image.toJPEG(75).toString("base64")}`, width: size.width, height: size.height };
+}
+
+async function runAction(action) {
+  if (process.platform !== "win32") return { ok: false, error: "Le contrôle de l’ordinateur est réservé à Windows." };
+  windowsInput ??= createWindowsInput();
+  const at = (value) => Math.round(Number(value) * captureScale);
+  switch (action?.type) {
+    case "clic":
+      return windowsInput.click(at(action.x), at(action.y));
+    case "double_clic":
+      return windowsInput.click(at(action.x), at(action.y), { times: 2 });
+    case "clic_droit":
+      return windowsInput.click(at(action.x), at(action.y), { button: "right" });
+    case "deplacer":
+      return windowsInput.move(at(action.x), at(action.y));
+    case "defiler":
+      return windowsInput.scroll(action.x === undefined ? null : at(action.x), action.y === undefined ? null : at(action.y), action.direction === "haut" ? 3 : -3);
+    case "ecrire":
+      return windowsInput.type(String(action.texte || ""));
+    case "touche":
+      return windowsInput.press(String(action.touche || ""));
+    case "attendre":
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return { ok: true };
+    default:
+      return { ok: false, error: "Action inconnue." };
+  }
+}
+
+// While the assistant works: the chat window steps aside, a small band stays
+// on top (and out of the captures) with the way to stop, and Échap stops.
+function startControl() {
+  if (controlWindow) return;
+  const display = screen.getPrimaryDisplay();
+  controlWindow = new BrowserWindow({
+    width: 520,
+    height: 56,
+    x: Math.round(display.workArea.x + (display.workArea.width - 520) / 2),
+    y: display.workArea.y + 8,
+    frame: false,
+    resizable: false,
+    movable: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    show: false,
+    backgroundColor: "#2b1d18",
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  controlWindow.setContentProtection(true);
+  controlWindow.setAlwaysOnTop(true, "screen-saver");
+  controlWindow.loadURL(
+    `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><html><body style="margin:0;font:14px system-ui,sans-serif;background:#2b1d18;color:#fbf5e8;display:flex;align-items:center;gap:12px;padding:0 16px;height:56px;box-sizing:border-box;-webkit-app-region:drag"><span style="width:10px;height:10px;border-radius:50%;background:#c4603f"></span><span id="t" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">L’assistant contrôle l’ordinateur</span><span style="opacity:.8">Échap pour arrêter</span></body></html>`)}`,
+  );
+  controlWindow.once("ready-to-show", () => controlWindow?.showInactive());
+  globalShortcut.register("Escape", stopControl);
+  mainWindow?.minimize();
+}
+function controlStatus(text) {
+  if (!controlWindow) return;
+  controlWindow.webContents
+    .executeJavaScript(`document.getElementById("t").textContent = ${JSON.stringify(String(text || "").slice(0, 160))}`)
+    .catch(() => {});
+}
+function endControl() {
+  globalShortcut.unregister("Escape");
+  controlWindow?.destroy();
+  controlWindow = null;
+  windowsInput?.close();
+  windowsInput = null;
+  showMain();
+}
+function stopControl() {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("desktop:control-stop");
+  endControl();
+}
+async function confirmAction(action) {
+  const { response } = await dialog.showMessageBox(controlWindow || mainWindow, {
+    type: "question",
+    buttons: ["Autoriser", "Refuser"],
+    defaultId: 1,
+    cancelId: 1,
+    title: "HenergyqueAI",
+    message: "L’assistant demande votre accord",
+    detail: `${action?.explication || "Action sensible."}${action?.texte ? `\n\nTexte : ${String(action.texte).slice(0, 300)}` : ""}`,
+    noLink: true,
+  });
+  return response === 0;
+}
+
 function registerIpc() {
+  ipcMain.handle("desktop:capture", async (event, { hide = false } = {}) => {
+    if (!trusted(event)) return null;
+    // A shared screenshot shows the screen, not HenergyqueAI itself.
+    const wasVisible = hide && mainWindow?.isVisible() && !mainWindow.isMinimized();
+    if (wasVisible) {
+      mainWindow.minimize();
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
+    try {
+      return await captureScreen();
+    } finally {
+      if (wasVisible) showMain();
+    }
+  });
+  ipcMain.handle("desktop:control-start", (event) => {
+    if (!trusted(event) || process.platform !== "win32") return false;
+    startControl();
+    return true;
+  });
+  ipcMain.handle("desktop:control-act", (event, action) => (trusted(event) && controlWindow ? runAction(action) : { ok: false, error: "Contrôle arrêté." }));
+  ipcMain.handle("desktop:control-confirm", (event, action) => (trusted(event) && controlWindow ? confirmAction(action) : false));
+  ipcMain.on("desktop:control-status", (event, text) => trusted(event) && controlStatus(text));
+  ipcMain.on("desktop:control-end", (event) => trusted(event) && controlWindow && endControl());
   ipcMain.handle("desktop:notify", (event, { title, body } = {}) => {
     if (!trusted(event) || !Notification.isSupported()) return false;
     const notice = new Notification({

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>HenergyqueAI pour Word</title>
+    <link rel="stylesheet" href="taskpane.css" />
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="icon-32.png" alt="" width="20" height="20" />
+      <strong>HenergyqueAI</strong>
+      <button type="button" id="logout" class="link" hidden>Se déconnecter</button>
+    </header>
+    <section id="signin" hidden>
+      <p>Connectez le complément à votre compte HenergyqueAI pour travailler sur votre texte.</p>
+      <button type="button" id="connect" class="primary">Connecter mon compte</button>
+      <p id="waiting" class="note" hidden>Autorisez la connexion dans la fenêtre qui s’est ouverte…</p>
+    </section>
+    <section id="work" hidden>
+      <p class="note" id="scope">Sur la sélection, ou tout le document si rien n’est sélectionné.</p>
+      <div class="actions">
+        <button type="button" data-mode="rewrite" data-ask="Améliore ce texte : plus clair et plus fluide, même sens.">Améliorer</button>
+        <button type="button" data-mode="rewrite" data-ask="Corrige l’orthographe, la grammaire et la ponctuation, sans rien changer d’autre.">Corriger</button>
+        <button type="button" data-mode="rewrite" data-ask="Raccourcis ce texte de moitié en gardant l’essentiel.">Raccourcir</button>
+        <button type="button" data-mode="continue" data-ask="Continue ce texte de quelques phrases, dans le même style.">Continuer</button>
+        <button type="button" data-mode="answer" data-ask="Résume ce texte en quelques points.">Résumer</button>
+      </div>
+      <form id="ask">
+        <textarea id="instruction" rows="2" placeholder="Ou dites ce qu’il faut faire : « plus formel », « en anglais »…" aria-label="Consigne"></textarea>
+        <button type="submit" class="primary">Appliquer</button>
+      </form>
+      <div id="result" hidden>
+        <div id="output" aria-live="polite"></div>
+        <div class="actions" id="apply">
+          <button type="button" id="replace">Remplacer la sélection</button>
+          <button type="button" id="after">Insérer après</button>
+          <button type="button" id="copy">Copier</button>
+        </div>
+      </div>
+    </section>
+    <p id="error" role="alert" hidden></p>
+    <script type="module" src="taskpane.js"></script>
+  </body>
+</html>

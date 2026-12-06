@@ -6,8 +6,8 @@ if (location.origin === "app://henergyqueai") {
 
   // Une question rapide peut arriver avant que l'espace de chat soit affiché
   // (pendant la connexion, par exemple) : elle attend qu'on l'écoute.
-  const waiting = { "desktop:quick-prompt": [], "desktop:new-chat": [] };
-  const listeners = { "desktop:quick-prompt": new Set(), "desktop:new-chat": new Set() };
+  const waiting = { "desktop:quick-prompt": [], "desktop:new-chat": [], "desktop:files": [] };
+  const listeners = { "desktop:quick-prompt": new Set(), "desktop:new-chat": new Set(), "desktop:files": new Set() };
   for (const channel of Object.keys(listeners)) {
     ipcRenderer.on(channel, (event, payload) => {
       if (listeners[channel].size) listeners[channel].forEach((listener) => listener(payload));
@@ -39,5 +39,23 @@ if (location.origin === "app://henergyqueai") {
     applyUpdate: () => ipcRenderer.send("desktop:update-apply"),
     onQuickPrompt: subscribe("desktop:quick-prompt"),
     onNewChat: subscribe("desktop:new-chat"),
+    // Files sent with the Explorer's right click.
+    onFiles: subscribe("desktop:files"),
+    // Screen sharing and computer control (control on Windows only).
+    capture: (options) => ipcRenderer.invoke("desktop:capture", options || {}),
+    canControl: process.platform === "win32",
+    control: {
+      start: () => ipcRenderer.invoke("desktop:control-start"),
+      act: (action) => ipcRenderer.invoke("desktop:control-act", action),
+      confirm: (action) => ipcRenderer.invoke("desktop:control-confirm", action),
+      status: (text) => ipcRenderer.send("desktop:control-status", text),
+      end: () => ipcRenderer.send("desktop:control-end"),
+      onStop: (listener) => {
+        if (typeof listener !== "function") return () => {};
+        const relay = () => listener();
+        ipcRenderer.on("desktop:control-stop", relay);
+        return () => ipcRenderer.removeListener("desktop:control-stop", relay);
+      },
+    },
   });
 }

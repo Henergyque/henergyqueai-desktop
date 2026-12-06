@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Complément HenergyqueAI pour Word : un panneau à côté du document. -->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+  xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+  xsi:type="TaskPaneApp">
+  <Id>6f1c2a5e-7b3d-4e8a-9c41-2d5f8e0a9b17</Id>
+  <Version>1.0.0.0</Version>
+  <ProviderName>HenergyqueAI</ProviderName>
+  <DefaultLocale>fr-FR</DefaultLocale>
+  <DisplayName DefaultValue="HenergyqueAI" />
+  <Description DefaultValue="Réécrire, corriger, résumer ou continuer votre texte avec votre compte HenergyqueAI." />
+  <IconUrl DefaultValue="https://henergyqueai.fr/office/icon-32.png" />
+  <HighResolutionIconUrl DefaultValue="https://henergyqueai.fr/office/icon-64.png" />
+  <SupportUrl DefaultValue="https://henergyqueai.fr/contact" />
+  <AppDomains>
+    <AppDomain>https://henergyqueai.fr</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Document" />
+  </Hosts>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://henergyqueai.fr/office/taskpane.html" />
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Document">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="Titre" />
+            <Description resid="Aide" />
+            <LearnMoreUrl resid="Site" />
+          </GetStarted>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="HenergyqueAI.Groupe">
+                <Label resid="Titre" />
+                <Icon>
+                  <bt:Image size="16" resid="Icone16" />
+                  <bt:Image size="32" resid="Icone32" />
+                  <bt:Image size="80" resid="Icone80" />
+                </Icon>
+                <Control xsi:type="Button" id="HenergyqueAI.Ouvrir">
+                  <Label resid="Bouton" />
+                  <Supertip>
+                    <Title resid="Bouton" />
+                    <Description resid="Aide" />
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icone16" />
+                    <bt:Image size="32" resid="Icone32" />
+                    <bt:Image size="80" resid="Icone80" />
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>HenergyqueAI</TaskpaneId>
+                    <SourceLocation resid="Panneau" />
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icone16" DefaultValue="https://henergyqueai.fr/office/icon-16.png" />
+        <bt:Image id="Icone32" DefaultValue="https://henergyqueai.fr/office/icon-32.png" />
+        <bt:Image id="Icone80" DefaultValue="https://henergyqueai.fr/office/icon-80.png" />
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Panneau" DefaultValue="https://henergyqueai.fr/office/taskpane.html" />
+        <bt:Url id="Site" DefaultValue="https://henergyqueai.fr/guide" />
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Titre" DefaultValue="HenergyqueAI" />
+        <bt:String id="Bouton" DefaultValue="Assistant" />
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Aide" DefaultValue="Ouvrez l’assistant HenergyqueAI à côté de votre document." />
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>
